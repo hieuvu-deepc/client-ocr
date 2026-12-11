@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Client-side VN Plate OCR</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 16px; background: #f6f7f9; color: #222; }
+  .row { display: flex; flex-wrap: wrap; gap: 16px; }
+  .card { background: #fff; border-radius: 8px; padding: 12px; box-shadow: 0 1px 3px #0002; max-width: 720px; }
+  canvas { max-width: 100%; height: auto; display: block; }
+  .plate { font: 700 28px/1.2 monospace; margin-top: 8px; }
+  .meta { color: #666; font-size: 13px; }
+  #status { margin: 8px 0; }
+</style>
+</head>
+<body>
+<h2>Đọc biển số xe VN trên trình duyệt (YOLOv9 + fast-plate-ocr, ONNX)</h2>
+<input type="file" id="file" accept="image/*" multiple>
+<label><input type="checkbox" id="webgpu"> WebGPU (nếu có)</label>
+<div id="status">Đang tải model…</div>
+<div class="row" id="results"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.min.js"></script>
+<script>
+const DET_MODEL = 'models/yolo-v9-t-384-license-plates-end2end.onnx';
+const OCR_MODEL = 'models/cct_s_v2_global.onnx';
+const DET_SIZE = 384, OCR_W = 128, OCR_H = 64, SLOTS = 10, CONF_THRESH = 0.4;
+const ALPHABET = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ_';
+let det, ocr, regions = [];
+
+ort.env.wasm.wasmPaths = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/';
+
+async function loadModels() {
+  const ep = document.getElementById('webgpu').checked ? ['webgpu', 'wasm'] : ['wasm'];
+  const t0 = performance.now();
+  [det, ocr] = await Promise.all([
+    ort.InferenceSession.create(DET_MODEL, { executionProviders: ep }),
+    ort.InferenceSession.create(OCR_MODEL, { executionProviders: ep }),
+  ]);
+  const yaml = await (await fetch('models/cct_s_v2_global_plate_config.yaml')).text();
+  regions = yaml.match(/plate_regions:\s*\[([\s\S]*?)\]/)[1].match(/'([^']+)'/g).map(s => s.slice(1, -1));
+  setStatus(`Model sẵn sàng (${(performance.now() - t0).toFixed(0)} ms, EP: ${ep[0]})`);
+}
+
+const setStatus = s => (document.getElementById('status').textContent = s);
+const argmax = (a, o, n) => { let k = 0; for (let j = 1; j < n; j++) if (a[o + j] > a[o + k]) k = j; return k; };
+
+// 1) Detect plates: letterbox to 384x384, NCHW float32 /255. Output [N,7] = [batch, x1,y1,x2,y2, cls, score]
+async function detectPlates(img) {
+  const W = img.naturalWidth, H = img.naturalHeight;
+  const r = Math.min(DET_SIZE / W, DET_SIZE / H);
+  const nw = Math.round(W * r), nh = Math.round(H * r);
+  const px = Math.floor((DET_SIZE - nw) / 2), py = Math.floor((DET_SIZE - nh) / 2);
+  const c = new OffscreenCanvas(DET_SIZE, DET_SIZE), g = c.getContext('2d');
+  g.fillStyle = 'rgb(114,114,114)'; g.fillRect(0, 0, DET_SIZE, DET_SIZE);
+  g.drawImage(img, px, py, nw, nh);
+  const d = g.getImageData(0, 0, DET_SIZE, DET_SIZE).data, N = DET_SIZE * DET_SIZE;
+  const t = new Float32Array(3 * N);
+  for (let i = 0; i < N; i++) { t[i] = d[i * 4] / 255; t[N + i] = d[i * 4 + 1] / 255; t[2 * N + i] = d[i * 4 + 2] / 255; }
+  const out = (await det.run({ images: new ort.Tensor('float32', t, [1, 3, DET_SIZE, DET_SIZE]) })).output0;
+  const boxes = [];
+  for (let i = 0; i < out.dims[0]; i++) {
+    const o = i * 7, score = out.data[o + 6];
+    if (score < CONF_THRESH) continue;
+    boxes.push({
+      x1: Math.max(0, (out.data[o + 1] - px) / r), y1: Math.max(0, (out.data[o + 2] - py) / r),
+      x2: Math.min(W, (out.data[o + 3] - px) / r), y2: Math.min(H, (out.data[o + 4] - py) / r), score,
+    });
+  }
+  return boxes;
+}
+
+// 2) OCR: crop -> stretch to 128x64, NHWC uint8 RGB. Output plate [1,10,37] + region [1,66]
+async function readPlate(img, b) {
+  const c = new OffscreenCanvas(OCR_W, OCR_H), g = c.getContext('2d');
+  g.drawImage(img, b.x1, b.y1, b.x2 - b.x1, b.y2 - b.y1, 0, 0, OCR_W, OCR_H);
+  const d = g.getImageData(0, 0, OCR_W, OCR_H).data, u = new Uint8Array(OCR_W * OCR_H * 3);
+  for (let i = 0, j = 0; i < d.length; i += 4) { u[j++] = d[i]; u[j++] = d[i + 1]; u[j++] = d[i + 2]; }
+  const res = await ocr.run({ input: new ort.Tensor('uint8', u, [1, OCR_H, OCR_W, 3]) });
+  const p = res.plate.data; let text = '', minConf = 1;
+  for (let s = 0; s < SLOTS; s++) {
+    const k = argmax(p, s * 37, 37);
+    if (ALPHABET[k] !== '_') { text += ALPHABET[k]; minConf = Math.min(minConf, p[s * 37 + k]); }
+  }
+  const rk = argmax(res.region.data, 0, regions.length);
+  return { text, minConf, region: regions[rk], regionConf: res.region.data[rk] };
+}
+
+// 51F86688 -> 51F-866.88 ; 30E1234 -> 30E-1234 ; 59X112345 -> 59X1-123.45
+function formatVN(t) {
+  const m = t.match(/^(\d{2})([A-Z]{1,2})(\d{4,6})$/);
+  if (!m) return t;
+  let [, prov, series, num] = m;
+  if (num.length === 6) { series += num[0]; num = num.slice(1); }
+  return num.length === 5 ? `${prov}${series}-${num.slice(0, 3)}.${num.slice(3)}` : `${prov}${series}-${num}`;
+}
+
+async function processImage(src, name) {
+  const img = new Image(); img.crossOrigin = 'anonymous'; img.src = src; await img.decode();
+  const t0 = performance.now();
+  const boxes = await detectPlates(img);
+  const t1 = performance.now();
+  const reads = [];
+  for (const b of boxes) reads.push({ ...(await readPlate(img, b)), box: b });
+  const t2 = performance.now();
+
+  const card = document.createElement('div'); card.className = 'card';
+  const cv = document.createElement('canvas'); cv.width = img.naturalWidth; cv.height = img.naturalHeight;
+  const g = cv.getContext('2d'); g.drawImage(img, 0, 0); g.lineWidth = 3; g.strokeStyle = '#0c0';
+  reads.forEach(r => g.strokeRect(r.box.x1, r.box.y1, r.box.x2 - r.box.x1, r.box.y2 - r.box.y1));
+  card.append(cv);
+  for (const r of reads) {
+    const el = document.createElement('div');
+    el.innerHTML = `<div class="plate" data-plate>${formatVN(r.text)}</div>
+      <div class="meta">raw=${r.text} · ocr conf(min)=${r.minConf.toFixed(3)} · det=${r.box.score.toFixed(2)} · ${r.region} ${(r.regionConf * 100).toFixed(1)}%</div>`;
+    card.append(el);
+  }
+  if (!reads.length) card.append('Không tìm thấy biển số');
+  const m = document.createElement('div'); m.className = 'meta';
+  m.textContent = `${name} · detect ${(t1 - t0).toFixed(0)} ms · ocr ${(t2 - t1).toFixed(0)} ms`;
+  card.append(m);
+  document.getElementById('results').append(card);
+  return reads.map(r => formatVN(r.text));
+}
+
+document.getElementById('file').addEventListener('change', async e => {
+  for (const f of e.target.files) await processImage(URL.createObjectURL(f), f.name);
+});
+document.getElementById('webgpu').addEventListener('change', loadModels);
+
+(async () => {
+  await loadModels();
+  const out = [];
+  for (const f of ['1.png', '2.png']) out.push(`${f}: ${(await processImage(f, f)).join(', ')}`);
+  document.body.dataset.done = out.join(' | ');
+  setStatus(document.getElementById('status').textContent + ' — ' + out.join(' | '));
+})().catch(e => { setStatus('Lỗi: ' + e); console.error(e); });
+</script>
+</body>
+</html>

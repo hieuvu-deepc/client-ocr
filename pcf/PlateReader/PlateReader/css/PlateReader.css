@@ -1,0 +1,66 @@
+.pr-root { position: relative; width: 100%; height: 100%; overflow: hidden; background: #000; color: #fff; font-family: "Segoe UI", system-ui, sans-serif; user-select: none; -webkit-user-select: none; }
+.pr-root video, .pr-root .pr-overlay, .pr-root .pr-still { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.pr-root .pr-still { display: none; }
+.pr-root.pr-frozen .pr-still { display: block; }
+.pr-root .pr-guide { position: absolute; left: 12%; right: 12%; top: 50%; aspect-ratio: 3 / 1; transform: translateY(-50%); border: 2px dashed rgba(255,255,255,.7); border-radius: 10px; box-shadow: 0 0 0 9999px rgba(0,0,0,.25); pointer-events: none; }
+.pr-root.pr-frozen .pr-guide { display: none; }
+.pr-root .pr-status { position: absolute; top: 10px; left: 10px; right: 10px; text-align: center; font-size: 14px; text-shadow: 0 1px 3px #000; pointer-events: none; }
+.pr-root .pr-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 96px; display: flex; align-items: center; justify-content: space-around; background: linear-gradient(transparent, rgba(0,0,0,.65)); }
+.pr-root button { font: inherit; color: #fff; border: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.pr-root .pr-shutter { width: 68px; height: 68px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 4px rgba(0,0,0,.4), 0 0 0 7px #fff; }
+.pr-root .pr-shutter:active { transform: scale(.92); }
+.pr-root .pr-shutter:disabled { opacity: .4; }
+.pr-root .pr-side { min-width: 72px; height: 40px; padding: 0 12px; border-radius: 20px; background: rgba(255,255,255,.18); font-size: 13px; }
+.pr-root .pr-result { position: absolute; left: 12px; right: 12px; bottom: 108px; padding: 14px; border-radius: 14px; background: rgba(255,255,255,.96); color: #111; text-align: center; display: none; box-shadow: 0 6px 24px rgba(0,0,0,.4); }
+.pr-root.pr-frozen .pr-result { display: block; }
+.pr-root .pr-plate { font: 700 30px/1.2 Consolas, "Courier New", monospace; letter-spacing: 1px; }
+.pr-root .pr-crop { max-width: 70%; max-height: 64px; margin: 6px auto; display: block; border-radius: 4px; }
+.pr-root .pr-meta { font-size: 12px; color: #555; }
+.pr-root .pr-again { margin-top: 10px; padding: 8px 18px; border-radius: 18px; background: #0b5cad; }
+.pr-root .pr-fallback { position: absolute; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 16px; text-align: center; }
+.pr-root.pr-nocam .pr-fallback { display: flex; }
+.pr-root.pr-nocam .pr-guide, .pr-root.pr-nocam .pr-bar { display: none; }
+.pr-root .pr-pick { padding: 10px 20px; border-radius: 20px; background: #0b5cad; }
+.pr-root.pr-nocam.pr-frozen .pr-fallback { display: none; }
+.pr-root::after { content: ""; position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
+.pr-root.pr-flash::after { animation: pr-flash .25s ease-out; }
+@keyframes pr-flash { from { opacity: .7; } to { opacity: 0; } }
+.pr-root.pr-frozen .pr-shutter { visibility: hidden; }
+.pr-root .pr-spacer { visibility: hidden; }
+.pr-root.pr-busy .pr-shutter { opacity: .5; animation: pr-pulse .8s ease-in-out infinite alternate; }
+@keyframes pr-pulse { to { transform: scale(.9); } }
+.pr-root button:disabled { cursor: default; }
+.pr-root .pr-pick:disabled { opacity: .4; }
+/* model loading card */
+.pr-root .pr-loader { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(78%, 300px); padding: 18px 16px; border-radius: 14px; background: rgba(0,0,0,.72); text-align: center; display: none; z-index: 2; }
+.pr-root.pr-loading .pr-loader { display: block; }
+.pr-root.pr-loading .pr-guide { display: none; }
+.pr-root.pr-nocam.pr-loading .pr-loader { top: 22%; }
+.pr-root .pr-loader-text { font-size: 14px; margin: 10px 0; }
+.pr-root .pr-spinner { width: 28px; height: 28px; margin: 0 auto; border-radius: 50%; border: 3px solid rgba(255,255,255,.25); border-top-color: #fff; animation: pr-spin .8s linear infinite; }
+@keyframes pr-spin { to { transform: rotate(360deg); } }
+.pr-root .pr-progress { height: 6px; border-radius: 3px; background: rgba(255,255,255,.2); overflow: hidden; }
+.pr-root .pr-progress-fill { height: 100%; width: 0; background: #4da3ff; transition: width .3s ease; }
+.pr-root .pr-retry { display: none; margin: 12px auto 0; padding: 8px 18px; border-radius: 18px; background: #0b5cad; }
+.pr-root.pr-loaderr .pr-retry { display: block; }
+.pr-root.pr-loaderr .pr-spinner, .pr-root.pr-loaderr .pr-progress { display: none; }
+.pr-root.pr-loading .pr-shutter { opacity: .35; }
+.pr-root.pr-nudge .pr-loader { animation: pr-shake .35s; }
+@keyframes pr-shake { 25% { margin-left: -8px; } 75% { margin-left: 8px; } }
+.pr-root .pr-ver { position: absolute; left: 4px; bottom: 2px; padding: 4px 6px; font-size: 11px; background: transparent; opacity: .6; z-index: 3; }
+.pr-root .pr-log { position: absolute; inset: 8px; display: none; flex-direction: column; background: rgba(0,0,0,.92); border-radius: 10px; z-index: 10; }
+.pr-root.pr-showlog .pr-log { display: flex; }
+.pr-root .pr-log-head { display: flex; align-items: center; gap: 8px; padding: 8px 10px; font-size: 13px; border-bottom: 1px solid rgba(255,255,255,.2); }
+.pr-root .pr-log-head span { flex: 1; }
+.pr-root .pr-log-btn { padding: 6px 12px; border-radius: 14px; background: #0b5cad; font-size: 12px; }
+.pr-root .pr-log-body { flex: 1; margin: 0; padding: 8px 10px; overflow: auto; font: 11px/1.4 Consolas, "Courier New", monospace; white-space: pre-wrap; word-break: break-all; user-select: text; -webkit-user-select: text; }
+/* explicit stacking: some mobile WebViews draw <video> above siblings that have no z-index */
+.pr-root video { z-index: 0; }
+.pr-root .pr-still { z-index: 1; }
+.pr-root .pr-guide { z-index: 2; }
+.pr-root .pr-status, .pr-root .pr-bar, .pr-root .pr-fallback { z-index: 4; transform: translateZ(0); }
+.pr-root .pr-result { z-index: 5; }
+.pr-root .pr-loader { z-index: 6; }
+.pr-root .pr-ver { z-index: 7; }
+.pr-root::after { z-index: 8; }
+.pr-root .pr-ticker { position: absolute; left: 4px; right: 4px; top: 34px; z-index: 7; padding: 4px 6px; border-radius: 6px; background: rgba(0,0,0,.55); font: 10px/1.35 Consolas, "Courier New", monospace; white-space: pre-wrap; word-break: break-all; pointer-events: none; }

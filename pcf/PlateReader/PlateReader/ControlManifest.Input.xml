@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<manifest>
+  <control namespace="DeepC" constructor="PlateReader" version="0.0.15" display-name-key="Plate Reader (VN)" description-key="In-app camera + on-device Vietnamese licence plate recognition (YOLOv9 + fast-plate-ocr, onnxruntime-web). No backend." control-type="standard">
+    <!-- Everything (WASM runtime + ONNX models) is embedded in bundle.js (~9 MB): no external service, no extra resource files. -->
+    <external-service-usage enabled="false">
+    </external-service-usage>
+
+    <!-- Inputs -->
+    <property name="CameraOn" display-name-key="Camera on" description-key="Turn the camera on/off (turn off when the screen is not visible to save battery)." of-type="TwoOptions" usage="input" default-value="true" />
+
+    <!-- Outputs (read them in Power Fx, e.g. PlateReader1.PlateText; OnChange fires on every new result) -->
+    <property name="PlateText" display-name-key="Plate text" description-key="Formatted plate, e.g. 51F-866.88" of-type="SingleLine.Text" usage="output" />
+    <property name="PlateRaw" display-name-key="Plate raw" description-key="Raw model output without separators, e.g. 51F86688" of-type="SingleLine.Text" usage="output" />
+    <property name="Confidence" display-name-key="Confidence" description-key="Min per-character confidence 0..1" of-type="Decimal" usage="output" />
+    <property name="Region" display-name-key="Region" description-key="Predicted plate country (e.g. Vietnam)" of-type="SingleLine.Text" usage="output" />
+    <property name="PlateImage" display-name-key="Plate image" description-key="PNG data URI of the plate crop" of-type="Multiple" usage="output" />
+    <property name="PhotoImage" display-name-key="Photo image" description-key="JPEG data URI of the captured frame (max 1280px)" of-type="Multiple" usage="output" />
+    <property name="ScanId" display-name-key="Scan id" description-key="Increments on every new result" of-type="Whole.None" usage="output" />
+    <property name="Status" display-name-key="Status" description-key="loading | ready | done | error: ..." of-type="SingleLine.Text" usage="output" />
+
+    <property name="DebugLog" display-name-key="Debug log" description-key="Last log lines (diagnostics). Bind to a Label to read on the device." of-type="Multiple" usage="output" />
+
+    <resources>
+      <code path="index.ts" order="1" />
+      <css path="css/PlateReader.css" order="1" />
+    </resources>
+  </control>
+</manifest>
